@@ -17,7 +17,14 @@
   } = $props();
 </script>
 
-<svelte:window />
+<svelte:window
+  onkeydown={(ev) => {
+    if (open && dismissible && ev.key === "Escape" && !ev.defaultPrevented) {
+      ev.preventDefault();
+      open = false;
+    }
+  }}
+/>
 
 {#if open}
   <dialog
