@@ -130,6 +130,14 @@ export async function auth(secret: string, { redirect = true }: { redirect?: boo
   }
 }
 
+export async function deleteAccount() {
+  await api.deleteUser();
+  clearSession();
+  user.set(null);
+  savedSecret.set(null);
+  meLastUpdated = undefined;
+}
+
 export function ignoreFirstRun<T extends (...args: any[]) => any>(fn: T) {
   let first = true;
   return (...args: Parameters<T>) => {

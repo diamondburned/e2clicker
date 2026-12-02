@@ -157,6 +157,10 @@ func (stubUserStorage) UpdateUserLocale(context.Context, user.Secret, user.Local
 	return nil
 }
 
+func (stubUserStorage) DeleteUser(context.Context, user.Secret) error {
+	return nil
+}
+
 type stubUserSessionStorage struct {
 	registerErr error
 }

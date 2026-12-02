@@ -57,6 +57,10 @@ func (s UserService) UpdateUserLocale(ctx context.Context, secret Secret, locale
 	return s.users.UpdateUserLocale(ctx, secret, locale)
 }
 
+func (s UserService) DeleteUser(ctx context.Context, secret Secret) error {
+	return s.users.DeleteUser(ctx, secret)
+}
+
 func (s UserService) CreateSession(ctx context.Context, userSecret Secret, userAgent string) (SessionToken, error) {
 	token, err := generateSessionToken()
 	if err != nil {

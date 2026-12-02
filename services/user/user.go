@@ -30,6 +30,8 @@ type UserStorage interface {
 	UpdateUserName(ctx context.Context, secret Secret, name string) error
 	// UpdateUserLocale updates the user's locale.
 	UpdateUserLocale(ctx context.Context, secret Secret, locale Locale) error
+	// DeleteUser permanently deletes the user and all associated data.
+	DeleteUser(ctx context.Context, secret Secret) error
 }
 
 // Secret is a secret identifier for a user. This secret is generated once

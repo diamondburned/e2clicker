@@ -934,6 +934,21 @@
         "tags": [
           "user"
         ]
+      },
+      "delete": {
+        "summary": "Delete the current user account and all associated data",
+        "operationId": "deleteUser",
+        "responses": {
+          "204": {
+            "description": "Successfully deleted the user account."
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorResponse"
+          }
+        },
+        "tags": [
+          "user"
+        ]
       }
     },
     "/me/sessions": {

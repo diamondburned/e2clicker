@@ -1111,6 +1111,46 @@ To perform this operation, you must be authenticated by means of one of the foll
 bearerAuth
 </aside>
 
+## Delete the current user account and all associated data
+
+<a id="opIddeleteUser"></a>
+
+`DELETE /me`
+
+> Example responses
+
+> default Response
+
+```json
+{
+  "message": "string",
+  "errors": [
+    {
+      "message": "string",
+      "errors": [],
+      "details": null,
+      "internal": true,
+      "internalCode": "string"
+    }
+  ],
+  "details": null,
+  "internal": true,
+  "internalCode": "string"
+}
+```
+
+<h3 id="delete-the-current-user-account-and-all-associated-data-responses">Responses</h3>
+
+|Status|Meaning|Description|Schema|
+|---|---|---|---|
+|204|[No Content](https://tools.ietf.org/html/rfc7231#section-6.3.5)|Successfully deleted the user account.|None|
+|default|Default|The request is invalid.|[Error](#schemaerror)|
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+bearerAuth
+</aside>
+
 ## List the current user's sessions
 
 <a id="opIdcurrentUserSessions"></a>

@@ -99,6 +99,15 @@ paths:
                         $ref: "#/components/schemas/UserSecret"
         default:
           $ref: "./_base.yml#/components/responses/ErrorResponse"
+    delete:
+      summary: Delete the current user account and all associated data
+      operationId: deleteUser
+      responses:
+        "204":
+          description: >-
+            Successfully deleted the user account.
+        default:
+          $ref: "./_base.yml#/components/responses/ErrorResponse"
 
   /me/sessions:
     get:

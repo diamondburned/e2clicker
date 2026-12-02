@@ -56,6 +56,19 @@ func (q *Queries) DeleteSession(ctx context.Context, arg DeleteSessionParams) er
 	return err
 }
 
+const deleteUser = `-- name: DeleteUser :execrows
+DELETE FROM users
+WHERE secret = $1
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, secret userservice.Secret) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUser, secret)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lastNotificationAttempt = `-- name: LastNotificationAttempt :one
 SELECT sent_at, supposed_entity_time, errored, error_reason
 FROM notification_history

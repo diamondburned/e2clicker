@@ -117,3 +117,15 @@ func TestUserService_CreateSession(t *testing.T) {
 		assert.Zero(t, sess)
 	})
 }
+
+func TestUserService_DeleteUser(t *testing.T) {
+	ctx := context.Background()
+	secret := generateUserSecret()
+
+	s := newMockUserService(t)
+	assert.NoError(t, s.DeleteUser(ctx, secret))
+
+	calls := s.users.DeleteUserCalls()
+	assert.Equal(t, len(calls), 1)
+	assert.Equal(t, calls[0].Secret, secret)
+}

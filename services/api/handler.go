@@ -130,6 +130,18 @@ func (h *openAPIHandler) CurrentUser(ctx context.Context, request openapi.Curren
 	}, nil
 }
 
+// Delete the current user account and all associated data
+// (DELETE /me)
+func (h *openAPIHandler) DeleteUser(ctx context.Context, request openapi.DeleteUserRequestObject) (openapi.DeleteUserResponseObject, error) {
+	session := sessionFromCtx(ctx)
+
+	if err := h.users.DeleteUser(ctx, session.UserSecret); err != nil {
+		return nil, err
+	}
+
+	return openapi.DeleteUser204Response{}, nil
+}
+
 // List the current user's sessions
 // (GET /me/sessions)
 func (h *openAPIHandler) CurrentUserSessions(ctx context.Context, request openapi.CurrentUserSessionsRequestObject) (openapi.CurrentUserSessionsResponseObject, error) {

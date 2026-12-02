@@ -7,6 +7,7 @@
   import PreferenceGroup from "#lib/components/preference/PreferenceGroup.svelte";
 
   import * as api from "#lib/api.svelte.ts";
+  import { exportDoseHistory, type SupportedExportMIME } from "#lib/export.ts";
   import { user } from "#lib/api.svelte.ts";
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
@@ -22,7 +23,7 @@
         status: "success";
       } & DataT);
 
-  type SupportedMIME = "text/csv" | "application/json";
+  type SupportedMIME = SupportedExportMIME;
 
   let importStatus = $state<
     Status<{
@@ -75,24 +76,7 @@
   async function exportTo(format: SupportedMIME, csvFormat?: "e2clicker" | "estrannaise") {
     try {
       exportStatus = { status: "loading" };
-
-      const query = csvFormat ? `?format=${encodeURIComponent(csvFormat)}` : "";
-      const resp = await api.fetch(`/dosage/export-doses${query}`, {
-        method: "GET",
-        headers: {
-          Accept: format,
-        },
-      });
-
-      const filename =
-        resp.headers.get("Content-Disposition")?.split("filename=")[1] ?? "dosage.txt";
-      const object = URL.createObjectURL(await resp.blob());
-
-      const a = document.createElement("a");
-      a.download = filename;
-      a.href = object;
-      a.click();
-
+      await exportDoseHistory(format, csvFormat);
       exportStatus = { status: "success" };
     } catch (err) {
       exportStatus = { status: "error", error: err };

@@ -23,6 +23,10 @@ UPDATE
 SET locale = $2
 WHERE secret = $1;
 
+-- name: DeleteUser :execrows
+DELETE FROM users
+WHERE secret = $1;
+
 
 /*
  * User Notifications

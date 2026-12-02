@@ -55,6 +55,17 @@ func (s *Storage) UpdateUserLocale(ctx context.Context, userSecret user.Secret, 
 	})
 }
 
+func (s *Storage) DeleteUser(ctx context.Context, userSecret user.Secret) error {
+	n, err := s.q.DeleteUser(ctx, userSecret)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return user.ErrUnknownUser
+	}
+	return nil
+}
+
 func (s *Storage) RegisterSession(ctx context.Context, token []byte, userSecret user.Secret, userAgent string) error {
 	err := s.q.RegisterSession(ctx, postgresqlc.RegisterSessionParams{
 		UserSecret: userSecret,

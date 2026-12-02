@@ -21,6 +21,9 @@ var _ UserStorage = &UserStorageMock{}
 //			CreateUserFunc: func(ctx context.Context, secret Secret, name string) (User, error) {
 //				panic("mock out the CreateUser method")
 //			},
+//			DeleteUserFunc: func(ctx context.Context, secret Secret) error {
+//				panic("mock out the DeleteUser method")
+//			},
 //			UpdateUserLocaleFunc: func(ctx context.Context, secret Secret, locale Locale) error {
 //				panic("mock out the UpdateUserLocale method")
 //			},
@@ -39,6 +42,9 @@ var _ UserStorage = &UserStorageMock{}
 type UserStorageMock struct {
 	// CreateUserFunc mocks the CreateUser method.
 	CreateUserFunc func(ctx context.Context, secret Secret, name string) (User, error)
+
+	// DeleteUserFunc mocks the DeleteUser method.
+	DeleteUserFunc func(ctx context.Context, secret Secret) error
 
 	// UpdateUserLocaleFunc mocks the UpdateUserLocale method.
 	UpdateUserLocaleFunc func(ctx context.Context, secret Secret, locale Locale) error
@@ -59,6 +65,13 @@ type UserStorageMock struct {
 			Secret Secret
 			// Name is the name argument value.
 			Name string
+		}
+		// DeleteUser holds details about calls to the DeleteUser method.
+		DeleteUser []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Secret is the secret argument value.
+			Secret Secret
 		}
 		// UpdateUserLocale holds details about calls to the UpdateUserLocale method.
 		UpdateUserLocale []struct {
@@ -87,6 +100,7 @@ type UserStorageMock struct {
 		}
 	}
 	lockCreateUser       sync.RWMutex
+	lockDeleteUser       sync.RWMutex
 	lockUpdateUserLocale sync.RWMutex
 	lockUpdateUserName   sync.RWMutex
 	lockUser             sync.RWMutex
@@ -133,6 +147,45 @@ func (mock *UserStorageMock) CreateUserCalls() []struct {
 	mock.lockCreateUser.RLock()
 	calls = mock.calls.CreateUser
 	mock.lockCreateUser.RUnlock()
+	return calls
+}
+
+// DeleteUser calls DeleteUserFunc.
+func (mock *UserStorageMock) DeleteUser(ctx context.Context, secret Secret) error {
+	callInfo := struct {
+		Ctx    context.Context
+		Secret Secret
+	}{
+		Ctx:    ctx,
+		Secret: secret,
+	}
+	mock.lockDeleteUser.Lock()
+	mock.calls.DeleteUser = append(mock.calls.DeleteUser, callInfo)
+	mock.lockDeleteUser.Unlock()
+	if mock.DeleteUserFunc == nil {
+		var (
+			errOut error
+		)
+		return errOut
+	}
+	return mock.DeleteUserFunc(ctx, secret)
+}
+
+// DeleteUserCalls gets all the calls that were made to DeleteUser.
+// Check the length with:
+//
+//	len(mockedUserStorage.DeleteUserCalls())
+func (mock *UserStorageMock) DeleteUserCalls() []struct {
+	Ctx    context.Context
+	Secret Secret
+} {
+	var calls []struct {
+		Ctx    context.Context
+		Secret Secret
+	}
+	mock.lockDeleteUser.RLock()
+	calls = mock.calls.DeleteUser
+	mock.lockDeleteUser.RUnlock()
 	return calls
 }
 

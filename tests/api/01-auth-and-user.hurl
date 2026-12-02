@@ -85,3 +85,54 @@ HTTP 204
 GET {{base_url}}/api/me
 Authorization: Bearer {{token}}
 HTTP 401
+
+# Account deletion requires auth
+DELETE {{base_url}}/api/me
+HTTP 403
+
+# Authenticate again, add a dose, export CSV, and delete the account
+POST {{base_url}}/api/auth
+Content-Type: application/json
+{
+  "secret": "{{user_secret}}"
+}
+HTTP 200
+[Captures]
+delete_token: jsonpath "$.token"
+
+POST {{base_url}}/api/dosage/dose
+Authorization: Bearer {{delete_token}}
+Content-Type: application/json
+{
+  "deliveryMethod": "EV im",
+  "dose": 4,
+  "takenAt": "2026-01-01T12:00:00Z",
+  "comment": "before account deletion"
+}
+HTTP 200
+
+GET {{base_url}}/api/dosage/export-doses?format=e2clicker
+Authorization: Bearer {{delete_token}}
+Accept: text/csv
+HTTP 200
+[Asserts]
+body contains "id,deliveryMethod,dose,takenAt,takenOffAt,comment"
+body contains "before account deletion"
+
+DELETE {{base_url}}/api/me
+Authorization: Bearer {{delete_token}}
+HTTP 204
+
+# Deleted user's session and secret are permanently gone
+GET {{base_url}}/api/me
+Authorization: Bearer {{delete_token}}
+HTTP 401
+
+POST {{base_url}}/api/auth
+Content-Type: application/json
+{
+  "secret": "{{user_secret}}"
+}
+HTTP 401
+[Asserts]
+jsonpath "$.message" == "unknown user"

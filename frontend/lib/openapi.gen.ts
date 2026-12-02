@@ -570,6 +570,20 @@ export function currentUser(opts?: Oazapfts.RequestOpts) {
     }));
 }
 /**
+ * Delete the current user account and all associated data
+ */
+export function deleteUser(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 204;
+    } | {
+        status: number;
+        data: Error;
+    }>("/me", {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
  * List the current user's sessions
  */
 export function currentUserSessions(opts?: Oazapfts.RequestOpts) {
