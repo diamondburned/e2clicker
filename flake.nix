@@ -85,6 +85,7 @@
             go-tools # contains staticcheck
             gomod2nix
             moq
+            reflex
 
             nodejs
             pnpm

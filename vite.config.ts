@@ -55,7 +55,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 8000,
     watch: {
-      ignored: ["**/.direnv/**", "**/dist/**", "**/result/**"],
+      ignored: ["**/.dev/**", "**/.direnv/**", "**/dist/**", "**/result/**"],
     },
     proxy: (() => {
       if (devVMAddress) {

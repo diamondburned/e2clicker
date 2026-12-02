@@ -1,0 +1,19 @@
+{
+  "enable": true,
+  "package": "local",
+  "api": {
+    "listenAddress": "127.0.0.1:8000",
+    "debugRequests": false
+  },
+  "postgresql": {
+    "databaseURI": "postgresql://postgres@127.0.0.1:5433/e2clicker-backend?sslmode=disable"
+  },
+  "notification": {
+    "clientTimeout": "15s",
+    "webPush": "secrets/vapid-keys.json",
+    "webPushSubscriber": "mailto:dev@e2clicker.local",
+    "email": null
+  },
+  "debug": true,
+  "logFormat": "color"
+}
