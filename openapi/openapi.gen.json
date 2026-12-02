@@ -144,6 +144,79 @@
         ]
       }
     },
+    "/dosage/history": {
+      "get": {
+        "summary": "Get paginated dosage history",
+        "operationId": "dosageHistory",
+        "parameters": [
+          {
+            "name": "beforeTakenAt",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Keyset cursor timestamp from the previous page's nextCursor.takenAt. Must be paired with beforeId."
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Keyset cursor UUID from the previous page's nextCursor.id. Must be paired with beforeTakenAt."
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Optional inclusive start date filter (takenAt >= start). Unlike GET /dosage, paginated queries have no 1-year range cap."
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Optional exclusive end date filter (takenAt < end). If omitted, no upper time bound is applied."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            },
+            "description": "Maximum number of doses to return per page (1-500, default 100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved a page of dosage history ordered newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoseHistoryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorResponse"
+          }
+        },
+        "tags": [
+          "dosage"
+        ]
+      }
+    },
     "/dosage/dose": {
       "post": {
         "summary": "Record a new dosage to the user's history",
@@ -1051,6 +1124,41 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Dose"
+        }
+      },
+      "DoseHistoryCursor": {
+        "type": "object",
+        "required": [
+          "takenAt",
+          "id"
+        ],
+        "properties": {
+          "takenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "DoseHistoryPage": {
+        "type": "object",
+        "required": [
+          "doses",
+          "hasMore"
+        ],
+        "properties": {
+          "doses": {
+            "$ref": "#/components/schemas/DosageHistory"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "$ref": "#/components/schemas/DoseHistoryCursor"
+          }
         }
       },
       "DosageHistoryImport": {

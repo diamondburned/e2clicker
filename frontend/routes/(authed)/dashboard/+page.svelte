@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { DateTime, Duration, Interval } from "luxon";
+  import { DateTime, Duration } from "luxon";
 
   // The rate at which to poll the server for new data.
   const apiUpdateRate = Duration.fromObject({ minutes: 5 });
@@ -13,12 +13,6 @@
   function mountTimer(duration: Duration, callback: () => void): () => void {
     const v = setInterval(callback, duration.as("milliseconds"));
     return () => clearInterval(v);
-  }
-
-  function intervalUntilNow(duration: Duration, now = DateTime.now()) {
-    const iv = Interval.fromDateTimes(now.minus(duration), now);
-    if (!iv.isValid) throw new Error(iv.invalidReason);
-    return iv;
   }
 </script>
 
@@ -35,9 +29,9 @@
   import DoseInfo from "./DoseInfo.svelte";
 
   import * as e2 from "#lib/e2.svelte.ts";
-  import * as api from "#lib/api.svelte.ts";
   import { Data as DosageData } from "./DosagePlot.svelte";
-  import { onMount, untrack } from "svelte";
+  import { logErrorToast } from "#lib/toasts.ts";
+  import { onMount } from "svelte";
 
   // Update this every second.
   // We'll use this just to render relative times.
@@ -56,86 +50,47 @@
     }),
   );
 
-  let historyDays = $state(90);
-  let historyDuration = $derived(Duration.fromObject({ days: historyDays }));
   let historyAnchor = $state(DateTime.now());
-  let historyInterval = $derived(intervalUntilNow(historyDuration, historyAnchor));
-  onMount(() =>
-    mountTimer(apiUpdateRate, () => {
+  const historyStore = new e2.HistoryStore();
+
+  onMount(() => {
+    historyStore.init();
+    return mountTimer(apiUpdateRate, () => {
       historyAnchor = DateTime.now();
-    }),
-  );
-
-  // Update all the information on this page
-  // by updating all the time inputs.
-  const update = (savedTakenAt?: DateTime) => {
-    const t = DateTime.now();
-    if (savedTakenAt && savedTakenAt < historyInterval.start) {
-      const neededDays = Math.ceil(t.diff(savedTakenAt).as("days")) + 7;
-      historyDays = Math.min(360, Math.max(historyDays, neededDays));
-    }
-    now = t;
-    metricsNow = t;
-    historyAnchor = t;
-  };
-
-  let dosageLoader = new api.AsyncToOK(api.dosage, {
-    // Allow future update calls without triggering LoadingPage.
-    firstPromiseOnly: true,
-  });
-
-  $effect(() => {
-    // Omit the end time so that the server uses its own current time; this
-    // keeps newly recorded doses inside the range despite clock drift.
-    dosageLoader.load({
-      start: historyInterval.start.toISO(),
+      historyStore.refresh().catch((err) => {
+        logErrorToast("Failed to refresh dosage history", err);
+      });
     });
   });
 
-  $effect(() => {
-    const dosage = dosageLoader.value?.dosage;
-    if (!dosage) return;
-    const burnInDays = e2.compoundingBurnInDays(dosage);
-    const visiblePastDays = Math.ceil(e2.defaultPlotPastDays(dosage.interval));
-    // Backend /api/dosage rejects ranges > 365 days; keep a 5-day buffer for clock/anchor drift.
-    const needed = Math.min(360, Math.max(90, burnInDays + visiblePastDays));
-    if (needed > untrack(() => historyDays)) {
-      historyDays = needed;
-    }
+  // Update all the information on this page
+  // by refreshing history and updating all time inputs.
+  const update = (savedTakenAt?: DateTime, deletedIds?: string[]) => {
+    const t = DateTime.now();
+    now = t;
+    metricsNow = t;
+    historyAnchor = t;
+    historyStore.refresh({ savedTakenAt, deletedIds }).catch((err) => {
+      logErrorToast("Failed to refresh dosage history", err);
+    });
+  };
+
+  let doses = $derived({
+    dosage: historyStore.dosage,
+    history: historyStore.doses,
   });
 
-  let doses = $derived.by(() => {
-    if (!dosageLoader.value) {
-      return {};
-    }
-
-    const { dosage, history } = dosageLoader.value;
-    return {
-      dosage,
-      history: history && e2.convertDoseHistory(history),
-    };
-  });
-
-  let dosageInterval = $derived.by(() => {
-    const lastDoseAt = doses.history?.[doses.history.length - 1]?.takenAt;
-    const end = lastDoseAt && lastDoseAt > historyInterval.end ? lastDoseAt : historyInterval.end;
-    const burnInDays = doses.dosage ? e2.compoundingBurnInDays(doses.dosage) : 0;
-    // Trim the uncompounded burn-in from the left edge of the plot so scrolling
-    // back never shows an artificial ramp-up from unfetched prior doses.
-    const start =
-      burnInDays > 0 && burnInDays < historyDays
-        ? historyInterval.start.plus({ days: burnInDays })
-        : historyInterval.start;
-    return Interval.fromDateTimes(
-      start < end ? start : historyInterval.start,
-      end,
-    ) as Interval<true>;
+  let plotAnchorEnd = $derived.by(() => {
+    const lastDoseAt = doses.history[doses.history.length - 1]?.takenAt;
+    return (
+      lastDoseAt && lastDoseAt > historyAnchor ? lastDoseAt : historyAnchor
+    ) as DateTime<true>;
   });
 
   let dosageData = $derived(
     new DosageData({
       doses,
-      interval: dosageInterval,
+      anchorEnd: plotAnchorEnd,
     }),
   );
 
@@ -173,7 +128,7 @@
   <title>Dashboard - e2clicker</title>
 </svelte:head>
 
-<LoadingPage promise={dosageLoader.promise}>
+<LoadingPage promise={historyStore.firstPromise}>
   {#if doses?.dosage}
     <section class="dashboard-grid">
       <div id="next-dose">
@@ -184,8 +139,15 @@
         <h3>Estrogen Levels</h3>
         <DosagePlot
           data={dosageData}
+          hasMoreHistory={historyStore.hasMore}
+          loadingHistory={historyStore.loadingMore}
+          loadedHistoryBefore={historyStore.loadedFloor}
           oneditdose={openEditDose}
           onlogdose={(takenAt) => openCreateDose(takenAt)}
+          onneedhistory={() =>
+            historyStore.fetchOlderBatch().catch((err) => {
+              logErrorToast("Failed to load earlier dosage history", err);
+            })}
         />
       </article>
 
@@ -209,6 +171,12 @@
       <DoseHistoryTable
         {now}
         {doses}
+        hasMoreHistory={historyStore.hasMore}
+        loadingHistory={historyStore.loadingMore}
+        onloadmore={() =>
+          historyStore.loadNextPage().catch((err) => {
+            logErrorToast("Failed to load earlier dosage history", err);
+          })}
         {update}
         oneditdose={openEditDose}
         onlogdose={() => openCreateDose()}

@@ -67,6 +67,15 @@ export type Dose = DoseInput & {
     id: string;
 };
 export type DosageHistory = Dose[];
+export type DoseHistoryCursor = {
+    takenAt: string;
+    id: string;
+};
+export type DoseHistoryPage = {
+    doses: DosageHistory;
+    hasMore: boolean;
+    nextCursor?: DoseHistoryCursor;
+};
 export type DosageHistoryCsv = string;
 export type PushInfo = {
     /** A Base64-encoded string or ArrayBuffer containing an ECDSA P-256 public key that the push server will use to authenticate your application server. If specified, all messages from your application server must use the VAPID authentication scheme, and include a JWT signed with the corresponding private key. This key IS NOT the same ECDH key that you use to encrypt the data. For more information, see "Using VAPID with WebPush". */
@@ -217,6 +226,32 @@ export function clearDosage(opts?: Oazapfts.RequestOpts) {
     }>("/dosage", {
         ...opts,
         method: "DELETE"
+    }));
+}
+/**
+ * Get paginated dosage history
+ */
+export function dosageHistory({ beforeTakenAt, beforeId, start, end, limit }: {
+    beforeTakenAt?: string;
+    beforeId?: string;
+    start?: string;
+    end?: string;
+    limit?: number;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: DoseHistoryPage;
+    } | {
+        status: number;
+        data: Error;
+    }>(`/dosage/history${QS.query(QS.explode({
+        beforeTakenAt,
+        beforeId,
+        start,
+        end,
+        limit
+    }))}`, {
+        ...opts
     }));
 }
 /**

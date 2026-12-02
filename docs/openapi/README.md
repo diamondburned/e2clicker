@@ -214,6 +214,58 @@ To perform this operation, you must be authenticated by means of one of the foll
 bearerAuth
 </aside>
 
+## Get paginated dosage history
+
+<a id="opIddosageHistory"></a>
+
+`GET /dosage/history`
+
+<h3 id="get-paginated-dosage-history-parameters">Parameters</h3>
+
+|Name|In|Type|Required|Description|
+|---|---|---|---|---|
+|beforeTakenAt|query|string(date-time)|false|Keyset cursor timestamp from the previous page's nextCursor.takenAt. Must be paired with beforeId.|
+|beforeId|query|string(uuid)|false|Keyset cursor UUID from the previous page's nextCursor.id. Must be paired with beforeTakenAt.|
+|start|query|string(date-time)|false|Optional inclusive start date filter (takenAt >= start). Unlike GET /dosage, paginated queries have no 1-year range cap.|
+|end|query|string(date-time)|false|Optional exclusive end date filter (takenAt < end). If omitted, no upper time bound is applied.|
+|limit|query|integer|false|Maximum number of doses to return per page (1-500, default 100).|
+
+> Example responses
+
+> 200 Response
+
+```json
+{
+  "doses": [
+    {
+      "deliveryMethod": "string",
+      "dose": 0.1,
+      "takenAt": "2019-08-24T14:15:22Z",
+      "takenOffAt": "2019-08-24T14:15:22Z",
+      "comment": "string",
+      "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08"
+    }
+  ],
+  "hasMore": true,
+  "nextCursor": {
+    "takenAt": "2019-08-24T14:15:22Z",
+    "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08"
+  }
+}
+```
+
+<h3 id="get-paginated-dosage-history-responses">Responses</h3>
+
+|Status|Meaning|Description|Schema|
+|---|---|---|---|
+|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successfully retrieved a page of dosage history ordered newest first.|[DoseHistoryPage](#schemadosehistorypage)|
+|default|Default|The request is invalid.|[Error](#schemaerror)|
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+bearerAuth
+</aside>
+
 ## Record a new dosage to the user's history
 
 <a id="opIdrecordDose"></a>
@@ -1265,6 +1317,60 @@ bearerAuth
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
 |*anonymous*|[[Dose](#schemadose)]|false|none|[A dose of medication in time.]|
+
+<h2 id="tocS_DoseHistoryCursor">DoseHistoryCursor</h2>
+<!-- backwards compatibility -->
+<a id="schemadosehistorycursor"></a>
+<a id="schema_DoseHistoryCursor"></a>
+<a id="tocSdosehistorycursor"></a>
+<a id="tocsdosehistorycursor"></a>
+
+```json
+{
+  "takenAt": "2019-08-24T14:15:22Z",
+  "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08"
+}
+
+```
+
+### Properties
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|takenAt|string(date-time)|true|none|none|
+|id|string(uuid)|true|none|none|
+
+<h2 id="tocS_DoseHistoryPage">DoseHistoryPage</h2>
+<!-- backwards compatibility -->
+<a id="schemadosehistorypage"></a>
+<a id="schema_DoseHistoryPage"></a>
+<a id="tocSdosehistorypage"></a>
+<a id="tocsdosehistorypage"></a>
+
+```json
+{
+  "doses": [
+    {
+      "deliveryMethod": "string",
+      "dose": 0.1,
+      "takenAt": "2019-08-24T14:15:22Z",
+      "takenOffAt": "2019-08-24T14:15:22Z",
+      "comment": "string",
+      "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08"
+    }
+  ],
+  "hasMore": true,
+  "nextCursor": {
+    "takenAt": "2019-08-24T14:15:22Z",
+    "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08"
+  }
+}
+
+```
+
+### Properties
+
+*None*
 
 <h2 id="tocS_DosageHistoryImport">DosageHistoryImport</h2>
 <!-- backwards compatibility -->

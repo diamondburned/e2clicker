@@ -43,6 +43,25 @@ WHERE user_secret = $1
   -- order latest last
 ORDER BY taken_at ASC, id ASC;
 
+-- name: DoseHistoryPage :many
+SELECT *
+FROM dosage_history
+WHERE user_secret = @user_secret
+  AND (sqlc.narg('start')::timestamptz IS NULL OR taken_at >= sqlc.narg('start')::timestamptz)
+  AND (sqlc.narg('end')::timestamptz IS NULL OR taken_at < sqlc.narg('end')::timestamptz)
+ORDER BY taken_at DESC, id DESC
+LIMIT @page_limit;
+
+-- name: DoseHistoryPageBefore :many
+SELECT *
+FROM dosage_history
+WHERE user_secret = @user_secret
+  AND (taken_at, id) < (@before_taken_at::timestamptz, @before_id::uuid)
+  AND (sqlc.narg('start')::timestamptz IS NULL OR taken_at >= sqlc.narg('start')::timestamptz)
+  AND (sqlc.narg('end')::timestamptz IS NULL OR taken_at < sqlc.narg('end')::timestamptz)
+ORDER BY taken_at DESC, id DESC
+LIMIT @page_limit;
+
 -- name: UpcomingDosageReminders :many
 SELECT
   users.secret AS user_secret,

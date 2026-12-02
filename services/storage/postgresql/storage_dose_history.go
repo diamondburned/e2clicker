@@ -193,6 +193,73 @@ func (s *doseHistoryStorage) DoseHistory(ctx context.Context, secret user.Secret
 	return convertList(rows, convertDose), nil
 }
 
+func (s *doseHistoryStorage) DoseHistoryPage(ctx context.Context, secret user.Secret, opts dosage.DoseHistoryPageOptions) (dosage.DoseHistoryPageResult, error) {
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 100
+	} else if limit > 500 {
+		limit = 500
+	}
+
+	var start, end pgtype.Timestamptz
+	if opts.Start != nil {
+		start = pgtype.Timestamptz{Time: *opts.Start, Valid: true}
+	}
+	if opts.End != nil {
+		end = pgtype.Timestamptz{Time: *opts.End, Valid: true}
+	}
+
+	var (
+		rows []postgresqlc.DosageHistory
+		err  error
+	)
+	if opts.Before != nil {
+		rows, err = s.q.DoseHistoryPageBefore(ctx, postgresqlc.DoseHistoryPageBeforeParams{
+			UserSecret:    secret,
+			BeforeTakenAt: pgtype.Timestamptz{Time: opts.Before.TakenAt, Valid: true},
+			BeforeID:      pgtype.UUID{Bytes: opts.Before.ID, Valid: true},
+			Start:         start,
+			End:           end,
+			PageLimit:     int32(limit + 1),
+		})
+	} else {
+		rows, err = s.q.DoseHistoryPage(ctx, postgresqlc.DoseHistoryPageParams{
+			UserSecret: secret,
+			Start:      start,
+			End:        end,
+			PageLimit:  int32(limit + 1),
+		})
+	}
+	if err != nil {
+		return dosage.DoseHistoryPageResult{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	doses := convertList(rows, convertDose)
+	if doses == nil {
+		doses = []dosage.Dose{}
+	}
+
+	var nextCursor *dosage.DoseHistoryCursor
+	if hasMore && len(doses) > 0 {
+		last := doses[len(doses)-1]
+		nextCursor = &dosage.DoseHistoryCursor{
+			TakenAt: last.TakenAt,
+			ID:      last.ID,
+		}
+	}
+
+	return dosage.DoseHistoryPageResult{
+		Doses:      doses,
+		HasMore:    hasMore,
+		NextCursor: nextCursor,
+	}, nil
+}
+
 func convertDose(o postgresqlc.DosageHistory) dosage.Dose {
 	return dosage.Dose{
 		ID:             uuid.UUID(o.ID.Bytes),

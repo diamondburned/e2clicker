@@ -89,6 +89,111 @@ func (q *Queries) DoseHistory(ctx context.Context, arg DoseHistoryParams) ([]Dos
 	return items, nil
 }
 
+const doseHistoryPage = `-- name: DoseHistoryPage :many
+SELECT user_secret, delivery_method, dose, taken_at, taken_off_at, comment, id
+FROM dosage_history
+WHERE user_secret = $1
+  AND ($2::timestamptz IS NULL OR taken_at >= $2::timestamptz)
+  AND ($3::timestamptz IS NULL OR taken_at < $3::timestamptz)
+ORDER BY taken_at DESC, id DESC
+LIMIT $4
+`
+
+type DoseHistoryPageParams struct {
+	UserSecret userservice.Secret
+	Start      pgtype.Timestamptz
+	End        pgtype.Timestamptz
+	PageLimit  int32
+}
+
+func (q *Queries) DoseHistoryPage(ctx context.Context, arg DoseHistoryPageParams) ([]DosageHistory, error) {
+	rows, err := q.db.Query(ctx, doseHistoryPage,
+		arg.UserSecret,
+		arg.Start,
+		arg.End,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DosageHistory
+	for rows.Next() {
+		var i DosageHistory
+		if err := rows.Scan(
+			&i.UserSecret,
+			&i.DeliveryMethod,
+			&i.Dose,
+			&i.TakenAt,
+			&i.TakenOffAt,
+			&i.Comment,
+			&i.ID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const doseHistoryPageBefore = `-- name: DoseHistoryPageBefore :many
+SELECT user_secret, delivery_method, dose, taken_at, taken_off_at, comment, id
+FROM dosage_history
+WHERE user_secret = $1
+  AND (taken_at, id) < ($2::timestamptz, $3::uuid)
+  AND ($4::timestamptz IS NULL OR taken_at >= $4::timestamptz)
+  AND ($5::timestamptz IS NULL OR taken_at < $5::timestamptz)
+ORDER BY taken_at DESC, id DESC
+LIMIT $6
+`
+
+type DoseHistoryPageBeforeParams struct {
+	UserSecret    userservice.Secret
+	BeforeTakenAt pgtype.Timestamptz
+	BeforeID      pgtype.UUID
+	Start         pgtype.Timestamptz
+	End           pgtype.Timestamptz
+	PageLimit     int32
+}
+
+func (q *Queries) DoseHistoryPageBefore(ctx context.Context, arg DoseHistoryPageBeforeParams) ([]DosageHistory, error) {
+	rows, err := q.db.Query(ctx, doseHistoryPageBefore,
+		arg.UserSecret,
+		arg.BeforeTakenAt,
+		arg.BeforeID,
+		arg.Start,
+		arg.End,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DosageHistory
+	for rows.Next() {
+		var i DosageHistory
+		if err := rows.Scan(
+			&i.UserSecret,
+			&i.DeliveryMethod,
+			&i.Dose,
+			&i.TakenAt,
+			&i.TakenOffAt,
+			&i.Comment,
+			&i.ID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const editDose = `-- name: EditDose :execrows
 UPDATE
   dosage_history

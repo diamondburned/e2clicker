@@ -100,6 +100,44 @@ export function sampleSplitTimestamps(
   };
 }
 
+export function sampleWindowTimestamps(
+  renderIv: Interval<true>,
+  splitAnchor: DateTime<true>,
+  totalPoints: number,
+): {
+  times: DateTime[];
+  splitTime: charts.UTCTimestamp;
+  hasActual: boolean;
+  hasPredicted: boolean;
+} {
+  const splitTime = splitAnchor.toUnixInteger() as charts.UTCTimestamp;
+  const hasActual = renderIv.start < splitAnchor;
+  const hasPredicted = renderIv.end > splitAnchor;
+
+  if (hasActual && hasPredicted) {
+    const actualSeg = renderIv.set({ end: splitAnchor }) as Interval<true>;
+    const predSeg = renderIv.set({ start: splitAnchor }) as Interval<true>;
+    const { times } = sampleSplitTimestamps(actualSeg, predSeg, totalPoints);
+    return { times, splitTime, hasActual: true, hasPredicted: true };
+  }
+
+  const count = Math.max(4, totalPoints);
+  const startMs = renderIv.start.toMillis();
+  const spanMs = Math.max(1, renderIv.end.toMillis() - startMs);
+  const times: DateTime[] = [];
+  let lastTime = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const t = DateTime.fromMillis(startMs + (spanMs * i) / (count - 1));
+    const sec = t.toUnixInteger();
+    if (sec > lastTime) {
+      times.push(t);
+      lastTime = sec;
+    }
+  }
+
+  return { times, splitTime, hasActual, hasPredicted };
+}
+
 export function computeActualWithUncertainty({
   timestamps,
   doses,
@@ -117,7 +155,7 @@ export function computeActualWithUncertainty({
     mapParams: PKParameters[d.delivery],
     samples: mcmcSamplesPK[d.delivery],
     wearDuration: d.wearDuration,
-    maxElimDays: maxEliminationDays(d.delivery),
+    maxElimDays: maxEliminationDays(d.delivery) + (d.wearDuration ?? 0),
   }));
 
   const numDraws =

@@ -61,6 +61,30 @@ type DoseHistoryStorage interface {
 	// If there's an error, the returned sequence will yield the error with a
 	// zero-value [Observation].
 	DoseHistory(ctx context.Context, secret user.Secret, begin, end time.Time) ([]Dose, error)
+	// DoseHistoryPage returns a page of dosage history ordered newest first
+	// using a (takenAt, id) keyset cursor.
+	DoseHistoryPage(ctx context.Context, secret user.Secret, opts DoseHistoryPageOptions) (DoseHistoryPageResult, error)
+}
+
+// DoseHistoryCursor identifies a dose record for keyset pagination.
+type DoseHistoryCursor struct {
+	TakenAt time.Time
+	ID      uuid.UUID
+}
+
+// DoseHistoryPageOptions configures a paginated history query.
+type DoseHistoryPageOptions struct {
+	Before *DoseHistoryCursor
+	Start  *time.Time
+	End    *time.Time
+	Limit  int
+}
+
+// DoseHistoryPageResult holds one page of paginated dose history.
+type DoseHistoryPageResult struct {
+	Doses      []Dose
+	HasMore    bool
+	NextCursor *DoseHistoryCursor
 }
 
 // RecordedDosesResult is the result of recording doses.

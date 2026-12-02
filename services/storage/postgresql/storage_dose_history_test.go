@@ -224,4 +224,42 @@ func TestDoseHistoryMigrationAndStorage(t *testing.T) {
 	assert.Equal(t, 2, len(u2History))
 	assert.Equal(t, "restored", u2History[0].Comment)
 	assert.Equal(t, "v2 comment", u2History[1].Comment)
+
+	// Phase 4: DoseHistoryPage keyset cursor pagination + tie-breaking + bounds.
+	tieTime := time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC)
+	_, err = hist.RecordDose(ctx, "u2", dosage.Dose{DeliveryMethod: "EV im", Dose: 3, TakenAt: tieTime, Comment: "tie-1"})
+	assert.NoError(t, err)
+	_, err = hist.RecordDose(ctx, "u2", dosage.Dose{DeliveryMethod: "EV im", Dose: 3, TakenAt: tieTime, Comment: "tie-2"})
+	assert.NoError(t, err)
+
+	var seenIDs []uuid.UUID
+	var cursor *dosage.DoseHistoryCursor
+	for range 10 {
+		page, err := hist.DoseHistoryPage(ctx, "u2", dosage.DoseHistoryPageOptions{
+			Before: cursor,
+			Limit:  2,
+		})
+		assert.NoError(t, err)
+		for _, d := range page.Doses {
+			seenIDs = append(seenIDs, d.ID)
+		}
+		if !page.HasMore {
+			assert.Zero(t, page.NextCursor)
+			break
+		}
+		assert.NotZero(t, page.NextCursor)
+		cursor = page.NextCursor
+	}
+	assert.Equal(t, 4, len(seenIDs))
+	// Bounded range filtering: only the two tie-time rows sit inside [2024-01-01, 2025-01-01).
+	startBound := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	endBound := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	boundedPage, err := hist.DoseHistoryPage(ctx, "u2", dosage.DoseHistoryPageOptions{
+		Start: &startBound,
+		End:   &endBound,
+		Limit: 10,
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, 2, len(boundedPage.Doses))
+	assert.False(t, boundedPage.HasMore)
 }

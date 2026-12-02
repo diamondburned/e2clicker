@@ -48,6 +48,10 @@ func (s *stubDoseHistoryStorage) DoseHistory(_ context.Context, _ user.Secret, _
 	return slices.Clone(s.history), nil
 }
 
+func (s *stubDoseHistoryStorage) DoseHistoryPage(_ context.Context, _ user.Secret, _ DoseHistoryPageOptions) (DoseHistoryPageResult, error) {
+	return DoseHistoryPageResult{}, nil
+}
+
 func TestExporterServiceCSVAndJSON(t *testing.T) {
 	ctx := context.Background()
 	id1 := uuid.MustParse("019450a0-0000-7000-8000-000000000001")

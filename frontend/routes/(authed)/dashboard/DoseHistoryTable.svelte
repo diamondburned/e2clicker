@@ -11,6 +11,9 @@
   let {
     now,
     doses,
+    hasMoreHistory = false,
+    loadingHistory = false,
+    onloadmore,
     update,
     oneditdose,
     onlogdose,
@@ -20,7 +23,10 @@
       dosage?: api.Dosage;
       history?: e2.DosageHistory;
     };
-    update: () => void;
+    hasMoreHistory?: boolean;
+    loadingHistory?: boolean;
+    onloadmore?: () => Promise<void> | void;
+    update: (savedTakenAt?: DateTime, deletedIds?: string[]) => void;
     oneditdose: (dose: e2.Dose) => void;
     onlogdose: () => void;
   } = $props();
@@ -81,10 +87,11 @@
 
     try {
       deletingBulk = true;
-      await api.forgetDoses(selectedIds);
+      const deleted = [...selectedIds];
+      await api.forgetDoses(deleted);
       selectedIds = [];
       confirmBulkDelete = false;
-      update();
+      update(undefined, deleted);
     } catch (err) {
       logErrorToast("Failed to delete selected doses", err);
     } finally {
@@ -214,7 +221,7 @@
   </ResizeContainer>
 {/if}
 
-{#if hasMore || (pageSize > 10 && filteredDoses.length > 10)}
+{#if hasMore || hasMoreHistory || (pageSize > 10 && filteredDoses.length > 10)}
   <div class="paginator flex flex-wrap items-center justify-center gap-2 mt-2">
     {#if hasMore}
       <button
@@ -224,7 +231,19 @@
           pageSize += 10;
         }}
       >
-        Show older ({filteredDoses.length - visibleDoses.length} more)
+        Show older ({filteredDoses.length - visibleDoses.length}{hasMoreHistory ? "+" : ""} more)
+      </button>
+    {:else if hasMoreHistory && onloadmore}
+      <button
+        type="button"
+        class="outline"
+        disabled={loadingHistory}
+        onclick={async () => {
+          await onloadmore();
+          pageSize += 10;
+        }}
+      >
+        {loadingHistory ? "Loading older..." : "Load older doses"}
       </button>
     {/if}
     {#if pageSize > 10}

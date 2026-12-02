@@ -28,7 +28,7 @@
       history?: e2.DosageHistory;
     };
     // update is called after saving or forgetting a dose to refresh the parent component.
-    update: (savedTakenAt?: DateTime) => void;
+    update: (savedTakenAt?: DateTime, deletedIds?: string[]) => void;
     onselectdose?: (dose: e2.Dose) => void;
   } = $props();
 
@@ -167,11 +167,11 @@
   async function forgetDose() {
     if (!draft.id) return;
     await api.forgetDose(draft.id);
-    update();
+    update(draft.takenAt, [draft.id]);
   }
 </script>
 
-<Dialog bind:open wide dismissible>
+<Dialog bind:open wide dismissible={!busy}>
   <header class="flex items-center justify-between gap-2">
     <h2 class="m-0">{mode === "create" ? "Log Dose" : "Edit Dose"}</h2>
 

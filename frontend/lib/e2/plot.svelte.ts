@@ -16,7 +16,9 @@ import { timeUntilNextDose } from "./timing";
 import type { Dose, PlotStyles } from "./plot";
 import {
   computeActualWithUncertainty,
+  maxEliminationDays,
   sampleSplitTimestamps,
+  sampleWindowTimestamps,
   type ActualUncertaintySeries,
   type PreparedDose,
 } from "./uncertainty";
@@ -64,7 +66,7 @@ export function fixed<XType extends number | undefined>(
 export let chartOptions = (styles: PlotStyles): charts.DeepPartial<charts.ChartOptions> => ({
   autoSize: true,
   handleScale: true,
-  handleScroll: false,
+  handleScroll: true,
   grid: {
     vertLines: {
       color: styles.mutedBorder,
@@ -127,6 +129,7 @@ export let chartOptions = (styles: PlotStyles): charts.DeepPartial<charts.ChartO
     borderColor: styles.muted,
     lockVisibleTimeRangeOnResize: false,
     rightBarStaysOnScroll: true,
+    minBarSpacing: 0.25,
     ticksVisible: true,
     uniformDistribution: true,
   },
@@ -190,20 +193,33 @@ export function defaultPlotPredictDays(intervalDays: number): number {
 }
 
 // compoundingBurnInDays returns how many days of prior dosing history are needed
-// before the plotted curve reaches ~steady-state compounding (~5 half-lives, or
-// >=4 half-lives when constrained by the backend's 1-year history limit).
+// before the plotted curve reaches ~steady-state compounding (~5 half-lives).
 export function compoundingBurnInDays(dosage: api.Dosage): number {
   const method = estrannaiseDeliveryMethod(dosage.deliveryMethod);
   const params = PKParameters[method];
   const isPatch = deliveryMethod(dosage.deliveryMethod)?.patch;
   const wearDays = isPatch ? dosage.interval * effectiveConcurrence(dosage) : 0;
-  const fullBurnIn = Math.ceil(terminalEliminationTime3C(...params) + wearDays);
-  const visiblePast = Math.ceil(defaultPlotPastDays(dosage.interval));
-  if (fullBurnIn + visiblePast <= 360) {
-    return fullBurnIn;
+  return Math.ceil(terminalEliminationTime3C(...params) + wearDays);
+}
+
+// historyWarmupDays returns the maximum elimination lookback (in days) across
+// the configured dosage schedule and all delivery methods observed in history.
+export function historyWarmupDays(dosage: api.Dosage | undefined, history: Dose[] = []): number {
+  let maxDays = dosage ? compoundingBurnInDays(dosage) : 0;
+  const seenMethods = new Set<string>();
+  for (const dose of history) {
+    const id = dose.deliveryMethod.id;
+    const isPatch = deliveryMethod(id)?.patch;
+    if (!isPatch && seenMethods.has(id)) continue;
+    seenMethods.add(id);
+
+    const method = estrannaiseDeliveryMethod(id);
+    const params = PKParameters[method];
+    const wearDays = isPatch ? patchWearDuration(dose, dosage) : 0;
+    const days = Math.ceil(terminalEliminationTime3C(...params) + wearDays);
+    if (days > maxDays) maxDays = days;
   }
-  const minBurnIn = Math.ceil(terminalEliminationTime3C(...params, 4) + wearDays);
-  return Math.max(minBurnIn, 360 - visiblePast);
+  return maxDays;
 }
 
 export function fillCurve(
@@ -340,7 +356,10 @@ function makeActualEvaluator(
   conversionFactor_: number,
   random: boolean | number = false,
 ): (tMillis: number) => number {
-  const prepared = prepareHistoryDoses(dosage, history);
+  const prepared = prepareHistoryDoses(dosage, history).map((d) => ({
+    ...d,
+    maxElimDays: maxEliminationDays(d.delivery) + (d.wearDuration ?? 0),
+  }));
   const pkFunctions = random
     ? PKRandomFunctions(conversionFactor_)
     : PKFunctions(conversionFactor_);
@@ -351,7 +370,7 @@ function makeActualEvaluator(
     for (let i = 0; i < prepared.length; i++) {
       const dose = prepared[i];
       const x = (tMillis - dose.takenAtMillis) / 86_400_000;
-      if (x < 0) {
+      if (x < 0 || x > dose.maxElimDays) {
         continue;
       }
       if (dose.wearDuration !== undefined) {
@@ -405,6 +424,19 @@ export function fillE2ActualData(
   return fillCurve(iv, (t) => evalAt(t.toMillis()), count);
 }
 
+export function filterActivePreparedDoses(
+  doses: PreparedDose[],
+  renderIv: Interval<true>,
+): PreparedDose[] {
+  const startMillis = renderIv.start.toMillis();
+  const endMillis = renderIv.end.toMillis();
+  return doses.filter((d) => {
+    if (d.takenAtMillis > endMillis) return false;
+    const elimMs = (maxEliminationDays(d.delivery) + (d.wearDuration ?? 0)) * 86_400_000;
+    return d.takenAtMillis + elimMs >= startMillis;
+  });
+}
+
 export function fillE2ActualWithUncertainty(
   iv: Interval<true>,
   predictedIv: Interval<true>,
@@ -423,13 +455,47 @@ export function fillE2ActualWithUncertainty(
     predictedIv,
     curvePointsForDosage(totalIv, dosage),
   );
+  const activeDoses = filterActivePreparedDoses(prepareHistoryDoses(dosage, history), totalIv);
   const series = computeActualWithUncertainty({
     timestamps: times,
-    doses: prepareHistoryDoses(dosage, history),
+    doses: activeDoses,
     conversionFactor,
     includeUncertainty,
   });
   return { ...series, timestamps: times, splitTime };
+}
+
+export function fillE2ActualForWindow(
+  renderIv: Interval<true>,
+  splitAnchor: DateTime<true>,
+  dosage: api.Dosage,
+  history: Dose[],
+  conversionFactor: number,
+  {
+    includeUncertainty = showUncertainty(),
+  }: {
+    includeUncertainty?: boolean;
+  } = {},
+): ActualUncertaintySeries & {
+  timestamps: DateTime[];
+  splitTime: charts.UTCTimestamp;
+  hasActual: boolean;
+  hasPredicted: boolean;
+  activeDoses: PreparedDose[];
+} {
+  const { times, splitTime, hasActual, hasPredicted } = sampleWindowTimestamps(
+    renderIv,
+    splitAnchor,
+    curvePointsForDosage(renderIv, dosage),
+  );
+  const activeDoses = filterActivePreparedDoses(prepareHistoryDoses(dosage, history), renderIv);
+  const series = computeActualWithUncertainty({
+    timestamps: times,
+    doses: activeDoses,
+    conversionFactor,
+    includeUncertainty,
+  });
+  return { ...series, timestamps: times, splitTime, hasActual, hasPredicted, activeDoses };
 }
 
 export function sampleIdealCycle(

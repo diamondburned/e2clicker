@@ -128,6 +128,19 @@ type Dose struct {
 	Comment *string `json:"comment,omitempty"`
 }
 
+// DoseHistoryCursor defines model for DoseHistoryCursor.
+type DoseHistoryCursor struct {
+	ID      openapi_types.UUID `json:"id"`
+	TakenAt time.Time          `json:"takenAt"`
+}
+
+// DoseHistoryPage defines model for DoseHistoryPage.
+type DoseHistoryPage struct {
+	Doses      DosageHistory      `json:"doses"`
+	HasMore    bool               `json:"hasMore"`
+	NextCursor *DoseHistoryCursor `json:"nextCursor,omitempty"`
+}
+
 // DoseImport defines model for DoseImport.
 type DoseImport struct {
 	// ID Optional unique identifier of the dosage observation.
@@ -215,6 +228,24 @@ type ExportDosesParamsFormat string
 
 // ExportDosesParamsAccept defines parameters for ExportDoses.
 type ExportDosesParamsAccept string
+
+// DosageHistoryParams defines parameters for DosageHistory.
+type DosageHistoryParams struct {
+	// BeforeTakenAt Keyset cursor timestamp from the previous page's nextCursor.takenAt. Must be paired with beforeId.
+	BeforeTakenAt *time.Time `form:"beforeTakenAt,omitempty" json:"beforeTakenAt,omitempty"`
+
+	// BeforeID Keyset cursor UUID from the previous page's nextCursor.id. Must be paired with beforeTakenAt.
+	BeforeID *openapi_types.UUID `form:"beforeId,omitempty" json:"beforeId,omitempty"`
+
+	// Start Optional inclusive start date filter (takenAt >= start). Unlike GET /dosage, paginated queries have no 1-year range cap.
+	Start *time.Time `form:"start,omitempty" json:"start,omitempty"`
+
+	// End Optional exclusive end date filter (takenAt < end). If omitted, no upper time bound is applied.
+	End *time.Time `form:"end,omitempty" json:"end,omitempty"`
+
+	// Limit Maximum number of doses to return per page (1-500, default 100).
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // ImportDosesParams defines parameters for ImportDoses.
 type ImportDosesParams struct {

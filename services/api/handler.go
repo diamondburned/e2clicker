@@ -360,6 +360,54 @@ func (h *openAPIHandler) Dosage(ctx context.Context, request openapi.DosageReque
 	return r, nil
 }
 
+func (h *openAPIHandler) DosageHistory(ctx context.Context, request openapi.DosageHistoryRequestObject) (openapi.DosageHistoryResponseObject, error) {
+	session := sessionFromCtx(ctx)
+
+	if (request.Params.BeforeTakenAt != nil) != (request.Params.BeforeID != nil) {
+		return nil, publicerrors.New("beforeTakenAt and beforeId must both be provided")
+	}
+	if request.Params.Start != nil && request.Params.End != nil && request.Params.End.Before(*request.Params.Start) {
+		return nil, publicerrors.New("end must not be before start")
+	}
+
+	opts := dosage.DoseHistoryPageOptions{
+		Start: request.Params.Start,
+		End:   request.Params.End,
+		Limit: ptr.DerefOr(request.Params.Limit, 100),
+	}
+	if request.Params.BeforeTakenAt != nil && request.Params.BeforeID != nil {
+		opts.Before = &dosage.DoseHistoryCursor{
+			TakenAt: *request.Params.BeforeTakenAt,
+			ID:      uuid.UUID(*request.Params.BeforeID),
+		}
+	}
+
+	page, err := h.doseHistory.DoseHistoryPage(ctx, session.UserSecret, opts)
+	if err != nil {
+		return nil, fmt.Errorf("cannot get dosage history page: %w", err)
+	}
+
+	doses := make([]openapi.Dose, 0, len(page.Doses))
+	for _, dose := range page.Doses {
+		doses = append(doses, openapi.Dose(dose.ToOpenAPI()))
+	}
+
+	var nextCursor *openapi.DoseHistoryCursor
+	if page.NextCursor != nil {
+		id := openapi_types.UUID(page.NextCursor.ID)
+		nextCursor = &openapi.DoseHistoryCursor{
+			TakenAt: page.NextCursor.TakenAt,
+			ID:      id,
+		}
+	}
+
+	return openapi.DosageHistory200JSONResponse{
+		Doses:      doses,
+		HasMore:    page.HasMore,
+		NextCursor: nextCursor,
+	}, nil
+}
+
 func (h openAPIHandler) ExportDoses(ctx context.Context, request openapi.ExportDosesRequestObject) (openapi.ExportDosesResponseObject, error) {
 	panic("unreachable") // see handler_importexport.go
 }

@@ -1,11 +1,13 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"iter"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"e2clicker.app/services/user"
 	"github.com/alecthomas/assert/v2"
 	"github.com/neilotoole/slogt"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"go.uber.org/fx/fxtest"
 	"libdb.so/ctxt"
 )
@@ -255,6 +258,57 @@ func (s *stubDoseHistoryStorage) DoseHistory(context.Context, user.Secret, time.
 	return s.recorded, nil
 }
 
+func (s *stubDoseHistoryStorage) DoseHistoryPage(_ context.Context, _ user.Secret, opts dosage.DoseHistoryPageOptions) (dosage.DoseHistoryPageResult, error) {
+	sorted := slices.Clone(s.recorded)
+	slices.SortFunc(sorted, func(a, b dosage.Dose) int {
+		if c := b.TakenAt.Compare(a.TakenAt); c != 0 {
+			return c
+		}
+		return strings.Compare(b.ID.String(), a.ID.String())
+	})
+
+	filtered := make([]dosage.Dose, 0, len(sorted))
+	for _, d := range sorted {
+		if opts.Start != nil && d.TakenAt.Before(*opts.Start) {
+			continue
+		}
+		if opts.End != nil && !d.TakenAt.Before(*opts.End) {
+			continue
+		}
+		if opts.Before != nil {
+			takenCmp := d.TakenAt.Compare(opts.Before.TakenAt)
+			if takenCmp > 0 || (takenCmp == 0 && cmp.Compare(d.ID.String(), opts.Before.ID.String()) >= 0) {
+				continue
+			}
+		}
+		filtered = append(filtered, d)
+	}
+
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 100
+	} else if limit > 500 {
+		limit = 500
+	}
+
+	hasMore := len(filtered) > limit
+	if hasMore {
+		filtered = filtered[:limit]
+	}
+
+	var nextCursor *dosage.DoseHistoryCursor
+	if hasMore && len(filtered) > 0 {
+		last := filtered[len(filtered)-1]
+		nextCursor = &dosage.DoseHistoryCursor{TakenAt: last.TakenAt, ID: last.ID}
+	}
+
+	return dosage.DoseHistoryPageResult{
+		Doses:      filtered,
+		HasMore:    hasMore,
+		NextCursor: nextCursor,
+	}, nil
+}
+
 func TestRecordAndEditDoseValidation(t *testing.T) {
 	dosageStore := &stubDosageStorage{
 		methods: []dosage.DeliveryMethod{
@@ -389,4 +443,88 @@ func TestRecordAndEditDoseValidation(t *testing.T) {
 		},
 	})
 	assertStatus(err, http.StatusBadRequest)
+}
+
+func TestDosageHistoryPaginationValidation(t *testing.T) {
+	historyStore := &stubDoseHistoryStorage{}
+	t0 := time.Date(2023, 1, 1, 12, 0, 0, 0, time.UTC)
+	for i := range 5 {
+		_, err := historyStore.RecordDose(context.Background(), "user-secret-1", dosage.Dose{
+			DeliveryMethod: "EV im",
+			Dose:           5,
+			TakenAt:        t0.Add(time.Duration(i*180) * 24 * time.Hour),
+		})
+		assert.NoError(t, err)
+	}
+
+	lc := fxtest.NewLifecycle(t)
+	h := newOpenAPIHandler(OpenAPIHandlerServices{
+		DoseHistory: historyStore,
+	}, slogt.New(t), lc)
+
+	ctx := ctxt.With(context.Background(), user.Session{UserSecret: "user-secret-1"})
+
+	// Mismatched cursor params -> 400.
+	_, err := h.DosageHistory(ctx, openapi.DosageHistoryRequestObject{
+		Params: openapi.DosageHistoryParams{
+			BeforeTakenAt: &t0,
+		},
+	})
+	assert.Error(t, err)
+
+	badID := openapi_types.UUID(uuid.NewV7())
+	_, err = h.DosageHistory(ctx, openapi.DosageHistoryRequestObject{
+		Params: openapi.DosageHistoryParams{
+			BeforeID: &badID,
+		},
+	})
+	assert.Error(t, err)
+
+	// end < start -> 400.
+	after := t0.Add(time.Hour)
+	_, err = h.DosageHistory(ctx, openapi.DosageHistoryRequestObject{
+		Params: openapi.DosageHistoryParams{
+			Start: &after,
+			End:   &t0,
+		},
+	})
+	assert.Error(t, err)
+
+	// Multi-year pagination without 1-year cap.
+	limit := 2
+	p1Resp, err := h.DosageHistory(ctx, openapi.DosageHistoryRequestObject{
+		Params: openapi.DosageHistoryParams{
+			Limit: &limit,
+		},
+	})
+	assert.NoError(t, err)
+	p1 := p1Resp.(openapi.DosageHistory200JSONResponse)
+	assert.Equal(t, 2, len(p1.Doses))
+	assert.True(t, p1.HasMore)
+	assert.NotZero(t, p1.NextCursor)
+
+	p2Resp, err := h.DosageHistory(ctx, openapi.DosageHistoryRequestObject{
+		Params: openapi.DosageHistoryParams{
+			BeforeTakenAt: &p1.NextCursor.TakenAt,
+			BeforeID:      &p1.NextCursor.ID,
+			Limit:         &limit,
+		},
+	})
+	assert.NoError(t, err)
+	p2 := p2Resp.(openapi.DosageHistory200JSONResponse)
+	assert.Equal(t, 2, len(p2.Doses))
+	assert.True(t, p2.HasMore)
+
+	p3Resp, err := h.DosageHistory(ctx, openapi.DosageHistoryRequestObject{
+		Params: openapi.DosageHistoryParams{
+			BeforeTakenAt: &p2.NextCursor.TakenAt,
+			BeforeID:      &p2.NextCursor.ID,
+			Limit:         &limit,
+		},
+	})
+	assert.NoError(t, err)
+	p3 := p3Resp.(openapi.DosageHistory200JSONResponse)
+	assert.Equal(t, 1, len(p3.Doses))
+	assert.False(t, p3.HasMore)
+	assert.Zero(t, p3.NextCursor)
 }

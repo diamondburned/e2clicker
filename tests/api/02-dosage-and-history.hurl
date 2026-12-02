@@ -303,3 +303,79 @@ dose,days,model
 6,0,EV im
 ```
 HTTP 400
+
+# Paginated history (/dosage/history): multi-year span + tie-breaking on identical takenAt
+POST {{base_url}}/api/dosage/dose
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+{
+  "deliveryMethod": "EV im",
+  "dose": 4,
+  "takenAt": "2023-01-01T12:00:00Z",
+  "comment": "oldest"
+}
+HTTP 200
+[Captures]
+p_oldest: jsonpath "$.id"
+
+POST {{base_url}}/api/dosage/dose
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+{
+  "deliveryMethod": "EV im",
+  "dose": 4,
+  "takenAt": "2024-06-01T12:00:00Z",
+  "comment": "tie-a"
+}
+HTTP 200
+
+POST {{base_url}}/api/dosage/dose
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+{
+  "deliveryMethod": "EV im",
+  "dose": 4,
+  "takenAt": "2024-06-01T12:00:00Z",
+  "comment": "tie-b"
+}
+HTTP 200
+
+POST {{base_url}}/api/dosage/dose
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+{
+  "deliveryMethod": "EV im",
+  "dose": 4,
+  "takenAt": "2025-11-01T12:00:00Z",
+  "comment": "newest"
+}
+HTTP 200
+[Captures]
+p_newest: jsonpath "$.id"
+
+# Mismatched cursor params return 400
+GET {{base_url}}/api/dosage/history?beforeTakenAt=2025-11-01T12:00:00Z
+Authorization: Bearer {{token2}}
+HTTP 400
+
+# Page 1 (limit=2) returns newest + 1 tie-breaker item, hasMore=true
+GET {{base_url}}/api/dosage/history?limit=2
+Authorization: Bearer {{token2}}
+HTTP 200
+[Captures]
+c1_time: jsonpath "$.nextCursor.takenAt"
+c1_id: jsonpath "$.nextCursor.id"
+[Asserts]
+jsonpath "$.doses" count == 2
+jsonpath "$.doses[0].id" == "{{p_newest}}"
+jsonpath "$.hasMore" == true
+
+# Page 2 (limit=2) returns second tie-breaker item + oldest, hasMore=false
+GET {{base_url}}/api/dosage/history?beforeTakenAt={{c1_time}}&beforeId={{c1_id}}&limit=2
+Authorization: Bearer {{token2}}
+HTTP 200
+[Asserts]
+jsonpath "$.doses" count == 2
+jsonpath "$.doses[1].id" == "{{p_oldest}}"
+jsonpath "$.hasMore" == false
+jsonpath "$.nextCursor" not exists
